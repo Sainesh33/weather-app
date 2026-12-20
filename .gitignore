@@ -1,8 +1,7 @@
-# Secrets — never commit this file
+# Secrets — never commit these files
 .env
-
-# Generated at deploy/build time from WEATHERAPI_KEY (see scripts/build-config.js)
-public/config.js
+.env.*
+!.env.example
 
 # Dependencies / tooling
 node_modules/

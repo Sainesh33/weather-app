@@ -119,21 +119,65 @@ test('getMood returns the shared frozen mood objects', () => {
   assert.ok(Object.isFrozen(core.MOODS.mild));
 });
 
-test('buildWeatherUrl sends only key and q, trimmed and percent-encoded', () => {
-  assert.equal(
-    core.buildWeatherUrl('abc123', 'New York'),
-    'https://api.weatherapi.com/v1/current.json?key=abc123&q=New%20York'
+test('popular city chips keep short labels and send country-qualified queries', () => {
+  assert.deepEqual(
+    core.POPULAR_CITIES.map((entry) => ({ ...entry })),
+    [
+      { label: 'Mumbai', query: 'Mumbai, India' },
+      { label: 'Delhi', query: 'New Delhi, India' },
+      { label: 'Bengaluru', query: 'Bengaluru, India' },
+      { label: 'Hyderabad', query: 'Hyderabad, India' },
+      { label: 'Chennai', query: 'Chennai, India' },
+      { label: 'Kolkata', query: 'Kolkata, India' },
+      { label: 'Pune', query: 'Pune, India' },
+      { label: 'Ahmedabad', query: 'Ahmedabad, India' },
+      { label: 'New York', query: 'New York, USA' },
+      { label: 'London', query: 'London, UK' },
+    ]
   );
-  assert.equal(
-    core.buildWeatherUrl('abc123', '  Mumbai  '),
-    'https://api.weatherapi.com/v1/current.json?key=abc123&q=Mumbai'
-  );
-  assert.equal(
-    core.buildWeatherUrl('abc123', 'São Paulo'),
-    'https://api.weatherapi.com/v1/current.json?key=abc123&q=S%C3%A3o%20Paulo'
-  );
-  const url = new URL(core.buildWeatherUrl('abc123', 'London'));
-  assert.deepEqual([...url.searchParams.keys()], ['key', 'q']);
+  assert.ok(Object.isFrozen(core.POPULAR_CITIES));
+});
+
+test('all eight Indian chips are qualified with ", India"', () => {
+  const indianLabels = [
+    'Mumbai',
+    'Delhi',
+    'Bengaluru',
+    'Hyderabad',
+    'Chennai',
+    'Kolkata',
+    'Pune',
+    'Ahmedabad',
+  ];
+  const indianChips = core.POPULAR_CITIES.filter((entry) => indianLabels.includes(entry.label));
+
+  assert.equal(indianChips.length, 8);
+  for (const entry of indianChips) {
+    assert.match(entry.query, /, India$/, `${entry.label} chip should be country-qualified`);
+  }
+  assert.equal(core.POPULAR_CITIES.find((entry) => entry.label === 'Delhi').query, 'New Delhi, India');
+  assert.equal(core.POPULAR_CITIES.find((entry) => entry.label === 'New York').query, 'New York, USA');
+  assert.equal(core.POPULAR_CITIES.find((entry) => entry.label === 'London').query, 'London, UK');
+});
+
+test('buildWeatherUrl targets the same-origin /api/weather proxy with only q', () => {
+  assert.equal(core.buildWeatherUrl('Mumbai, India'), '/api/weather?q=Mumbai%2C%20India');
+  assert.equal(core.buildWeatherUrl('New Delhi, India'), '/api/weather?q=New%20Delhi%2C%20India');
+  assert.equal(core.buildWeatherUrl('New York, USA'), '/api/weather?q=New%20York%2C%20USA');
+  assert.equal(core.buildWeatherUrl('London, UK'), '/api/weather?q=London%2C%20UK');
+  assert.equal(core.buildWeatherUrl('  Mumbai  '), '/api/weather?q=Mumbai');
+  assert.equal(core.buildWeatherUrl('São Paulo'), '/api/weather?q=S%C3%A3o%20Paulo');
+
+  const url = new URL(core.buildWeatherUrl('London, UK'), 'https://skycred-weather.example');
+  assert.equal(url.pathname, '/api/weather');
+  assert.deepEqual([...url.searchParams.keys()], ['q']);
+  assert.ok(!core.buildWeatherUrl('London, UK').includes('weatherapi.com'));
+
+  for (const { query } of core.POPULAR_CITIES) {
+    const built = new URL(core.buildWeatherUrl(query), 'https://skycred-weather.example');
+    assert.equal(built.searchParams.get('q'), query);
+    assert.deepEqual([...built.searchParams.keys()], ['q']);
+  }
 });
 
 test('formatTemp rounds to a whole degree Celsius', () => {

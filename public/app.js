@@ -1,6 +1,7 @@
 /*!
- * SKYCRED app — DOM wiring, state handling and the WeatherAPI fetch.
- * Relies on window.SKYCREDCore (core.js) and window.SKYCRED_CONFIG (config.js).
+ * SKYCRED app — DOM wiring, state handling and the weather fetch.
+ * Relies on window.SKYCREDCore (core.js). Requests go to the same-origin
+ * /api/weather serverless proxy, so no API key ever reaches the browser.
  */
 (function () {
   'use strict';
@@ -15,23 +16,11 @@
   var formatWind = core.formatWind;
   var formatUv = core.formatUv;
   var buildWeatherUrl = core.buildWeatherUrl;
+  var POPULAR_CITIES = core.POPULAR_CITIES;
 
-  var POPULAR_CITIES = Object.freeze([
-    'Mumbai',
-    'Delhi',
-    'Bengaluru',
-    'Hyderabad',
-    'Chennai',
-    'Kolkata',
-    'Pune',
-    'Ahmedabad',
-    'New York',
-    'London',
-  ]);
-  var DEFAULT_CITY = 'Mumbai';
+  var DEFAULT_CHIP = POPULAR_CITIES[0]; // Mumbai
   var COPY_RESET_MS = 1200;
   var NETWORK_ERROR_MESSAGE = 'Network error \u2014 could not reach the weather service.';
-  var CONFIG_ERROR_MESSAGE = 'Weather service is not configured \u2014 missing API key.';
 
   function $(id) {
     return document.getElementById(id);
@@ -80,6 +69,7 @@
   var copyTimers = new WeakMap();
   var latestRequestId = 0;
   var activeController = null;
+  var activeChipLabel = null;
 
   /* ------------------------------------------------------------------ */
   /* Chips                                                               */
@@ -88,30 +78,39 @@
   function renderChips() {
     var fragment = document.createDocumentFragment();
 
-    POPULAR_CITIES.forEach(function (city) {
+    POPULAR_CITIES.forEach(function (entry) {
       var button = document.createElement('button');
       button.type = 'button';
       button.className = 'chip';
-      button.textContent = city;
+      button.textContent = entry.label; // Label stays short ("Delhi").
       button.setAttribute('aria-pressed', 'false');
       button.addEventListener('click', function () {
-        cityInput.value = city;
-        setActiveChip(city);
-        fetchWeather(city);
+        cityInput.value = entry.label;
+        setActiveChip(entry.label);
+        fetchWeather(entry.query); // Country-qualified ("New Delhi, India").
       });
-      chipButtons.set(city, button);
+      chipButtons.set(entry.label, button);
       fragment.appendChild(button);
     });
 
     chipsContainer.appendChild(fragment);
   }
 
-  function setActiveChip(city) {
+  function setActiveChip(label) {
+    activeChipLabel = label || null;
+
     chipButtons.forEach(function (button, name) {
-      var isActive = name === city;
+      var isActive = name === activeChipLabel;
       button.classList.toggle('active', isActive);
       button.setAttribute('aria-pressed', String(isActive));
     });
+  }
+
+  function findChip(label) {
+    for (var i = 0; i < POPULAR_CITIES.length; i += 1) {
+      if (POPULAR_CITIES[i].label === label) return POPULAR_CITIES[i];
+    }
+    return null;
   }
 
   /* ------------------------------------------------------------------ */
@@ -303,15 +302,10 @@
     weatherCard.hidden = true;
     jsonSection.hidden = true;
 
-    var apiKey = window.SKYCRED_CONFIG && window.SKYCRED_CONFIG.weatherApiKey;
-    if (!apiKey) {
-      showError(CONFIG_ERROR_MESSAGE);
-      return Promise.resolve();
-    }
-
     showLoading(city);
 
-    return fetch(buildWeatherUrl(apiKey, city), { method: 'GET', signal: controller.signal })
+    // Same-origin serverless proxy: it adds WEATHERAPI_KEY server-side.
+    return fetch(buildWeatherUrl(city), { method: 'GET', signal: controller.signal })
       .then(function (response) {
         if (requestId !== latestRequestId) return null;
         return response
@@ -369,6 +363,14 @@
     var query = cityInput.value.trim();
     if (!query) return; // Empty search does nothing — no error shown.
 
+    // Pressing Enter on an untouched chip selection keeps that chip's
+    // country-qualified query instead of sending the bare label.
+    var activeEntry = activeChipLabel ? findChip(activeChipLabel) : null;
+    if (activeEntry && activeEntry.label === query) {
+      fetchWeather(activeEntry.query);
+      return;
+    }
+
     setActiveChip(null); // A typed search clears any active chip.
     fetchWeather(query);
   });
@@ -412,6 +414,6 @@
   /* ------------------------------------------------------------------ */
 
   renderChips();
-  setActiveChip(DEFAULT_CITY);
-  fetchWeather(DEFAULT_CITY);
+  setActiveChip(DEFAULT_CHIP.label);
+  fetchWeather(DEFAULT_CHIP.query); // Mumbai, India
 })();

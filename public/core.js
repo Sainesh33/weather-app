@@ -16,6 +16,25 @@
   'use strict';
 
   /**
+   * Popular-city chips. `label` is what the chip (and the search box) shows;
+   * `query` is the country-qualified text sent to /api/weather, so ambiguous
+   * names resolve to the intended place (e.g. Delhi -> New Delhi, India
+   * instead of Delhi, Ontario, Canada).
+   */
+  var POPULAR_CITIES = Object.freeze([
+    Object.freeze({ label: 'Mumbai', query: 'Mumbai, India' }),
+    Object.freeze({ label: 'Delhi', query: 'New Delhi, India' }),
+    Object.freeze({ label: 'Bengaluru', query: 'Bengaluru, India' }),
+    Object.freeze({ label: 'Hyderabad', query: 'Hyderabad, India' }),
+    Object.freeze({ label: 'Chennai', query: 'Chennai, India' }),
+    Object.freeze({ label: 'Kolkata', query: 'Kolkata, India' }),
+    Object.freeze({ label: 'Pune', query: 'Pune, India' }),
+    Object.freeze({ label: 'Ahmedabad', query: 'Ahmedabad, India' }),
+    Object.freeze({ label: 'New York', query: 'New York, USA' }),
+    Object.freeze({ label: 'London', query: 'London, UK' }),
+  ]);
+
+  /**
    * Weather mood rules, in priority order (first match wins).
    * `key` is used for styling, the rest is shown in the mood pill.
    */
@@ -95,13 +114,13 @@
   }
 
   /**
-   * Build the WeatherAPI current.json URL. Only `key` and `q` are sent.
+   * Build the same-origin URL for the /api/weather serverless proxy.
    * The city is trimmed and percent-encoded (spaces become %20).
+   * No API key is ever included in frontend URLs.
    */
-  function buildWeatherUrl(apiKey, city) {
-    var key = encodeURIComponent(String(apiKey == null ? '' : apiKey).trim());
+  function buildWeatherUrl(city) {
     var query = encodeURIComponent(String(city == null ? '' : city).trim());
-    return 'https://api.weatherapi.com/v1/current.json?key=' + key + '&q=' + query;
+    return '/api/weather?q=' + query;
   }
 
   /** Round a Celsius value to a whole number and append °C. */
@@ -164,6 +183,7 @@
   }
 
   return Object.freeze({
+    POPULAR_CITIES: POPULAR_CITIES,
     MOODS: MOODS,
     getMood: getMood,
     buildWeatherUrl: buildWeatherUrl,

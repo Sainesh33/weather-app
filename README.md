@@ -2,7 +2,9 @@
 
 > Check the sky's credit score before you step out.
 
-SKYCRED is a single-page, CRED-styled weather lookup. Type any city — or tap one of ten popular cities — and get the current conditions on a dark "credit card" with a plain-language mood verdict. It is a static site on Vercel with no backend, no framework, no build tooling and no storage.
+**Live:** https://skycred-weather-ten.vercel.app
+
+SKYCRED is a single-page, CRED-styled weather lookup. Type any city — or tap one of ten popular cities — and get the current conditions on a dark "credit card" with a plain-language mood verdict. The frontend is static; one Vercel serverless function (`/api/weather`) proxies WeatherAPI.com so the API key never reaches the browser.
 
 ## Features
 
@@ -10,57 +12,56 @@ SKYCRED is a single-page, CRED-styled weather lookup. Type any city — or tap o
 - **Weather mood pill** — eight rules turn raw temperature, humidity and wind into an emoji, a label and one line of advice on what to wear.
 - **Stat tiles** — humidity %, wind in kph (unrounded) and raw UV index.
 - **Any city worldwide** — one search box, Enter to search; blank searches do nothing.
-- **10 popular-city chips** — Mumbai, Delhi, Bengaluru, Hyderabad, Chennai, Kolkata, Pune, Ahmedabad, New York, London.
+- **10 popular-city chips** — Mumbai, Delhi, Bengaluru, Hyderabad, Chennai, Kolkata, Pune, Ahmedabad, New York, London. Labels stay short while the request carries a country-qualified query so every chip lands in the right country.
 - **Developer view** — the raw WeatherAPI response below the card as Formatted JSON (2-space indent) or Raw JSON (minified), each scrollable (max 320 px) with a one-click Copy button ("Copied!" for 1.2 s).
 - **Clear states** — gold spinner while loading, API error messages shown verbatim, friendly network error message, no retry button.
+- **Private key** — the WeatherAPI key lives only in server-side environment variables; no `config.js`, no key in Network requests from the browser.
 
 ## Project structure
 
 ```
 .
-├── public/                 # The static site (deployed output directory)
+├── api/
+│   └── weather.js          # Serverless proxy: GET /api/weather?q=<city>
+├── public/                 # Static frontend (deployed output directory)
 │   ├── index.html          # Page shell, card and JSON viewer markup
 │   ├── styles.css          # CRED-inspired dark, gold & purple styling
-│   ├── core.js             # Pure helpers: mood rules, formatters, URL builder
-│   ├── app.js              # DOM wiring, state handling, WeatherAPI fetch
-│   ├── favicon.svg
-│   └── config.js           # GENERATED at build time — gitignored
-├── scripts/
-│   └── build-config.js     # Writes public/config.js from WEATHERAPI_KEY
+│   ├── core.js             # Pure helpers: mood rules, chip queries, formatters
+│   ├── app.js              # DOM wiring, state handling, fetch("/api/weather?q=...")
+│   └── favicon.svg
 ├── tests/
-│   └── core.test.js        # node:test unit tests for core.js
-├── vercel.json             # Build command, output directory, security headers
+│   ├── core.test.js        # Unit tests for mood rules, chip mapping, formatters
+│   └── weather-api.test.js # Unit tests for the /api/weather handler
+├── vercel.json             # Output directory and security headers (no build step)
 ├── package.json
 ├── .env.example            # Template for local secrets
-└── .gitignore              # Ignores .env, public/config.js, .vercel, etc.
+├── .gitignore              # Ignores .env files, .vercel, node_modules, etc.
+└── .vercelignore           # Keeps local secrets out of the Vercel CLI upload
 ```
 
-## How the API key is handled
+## How the API key stays private
 
-The browser calls WeatherAPI.com's `current.json` endpoint directly, so the key has to reach the browser. To keep it out of GitHub:
+The browser only calls the same-origin endpoint `/api/weather?q=<city>`. The Vercel serverless function in `api/weather.js`:
 
-1. Locally, secrets live in `.env` (gitignored). On Vercel, `WEATHERAPI_KEY` is stored as an encrypted project environment variable.
-2. The build command `node scripts/build-config.js` reads `WEATHERAPI_KEY` from the environment (falling back to `.env` locally) and writes `public/config.js`, which attaches the key to `window.SKYCRED_CONFIG`.
-3. `public/config.js` is generated inside the output directory at build time and is also gitignored, so neither the key nor any token is committed.
+1. Reads the WeatherAPI key from the `WEATHERAPI_KEY` environment variable (configured in the Vercel project; locally in `.env`). It is never bundled into HTML, CSS or JavaScript.
+2. Calls `https://api.weatherapi.com/v1/current.json?key=<API_KEY>&q=<city>` server-side (`aqi` and `lang` are not sent).
+3. Returns WeatherAPI's HTTP status and JSON body unchanged, so the card and both JSON tabs see the same response shape, including `{ error: { code, message } }` payloads such as "No matching location found."
 
-`index.html` loads `config.js` before `core.js` and `app.js`.
+Everything the browser downloads (`index.html`, `styles.css`, `core.js`, `app.js`) is free of keys. `.env` and any local env files are gitignored and excluded from the Vercel CLI upload.
 
 ## Run locally
 
-Requires Node.js 18+.
+Requires Node.js 18+ and the Vercel CLI (`npx vercel`).
+
+Because the frontend depends on the `/api/weather` Vercel Function, run the app with `vercel dev` (a plain static file server will not serve `/api`):
 
 ```bash
-# 1. Add your keys
-cp .env.example .env
-# edit .env and set WEATHERAPI_KEY=... (the GitHub/Vercel tokens are only needed for deploying)
-
-# 2. Generate public/config.js from .env
-npm run build
-
-# 3. Serve the public/ folder
-python3 -m http.server 4173 --directory public
-# open http://localhost:4173
+cp .env.example .env      # set WEATHERAPI_KEY=... in .env
+npx vercel link           # link to your Vercel project (first time only)
+npx vercel dev            # http://localhost:3000
 ```
+
+`vercel dev` serves `public/` and runs `api/weather.js`, loading `WEATHERAPI_KEY` from the linked Vercel project's Development environment or your local environment. If it is not picked up from `.env`, export it in your shell before running `vercel dev`.
 
 Run the tests:
 
@@ -70,11 +71,9 @@ npm test
 
 ## Deploy to Vercel
 
-The project is configured by `vercel.json`:
+There is no build step. `vercel.json` sets `outputDirectory: "public"` and Vercel auto-detects `api/weather.js` as a Node.js serverless function.
 
-- **Build command:** `node scripts/build-config.js`
-- **Output directory:** `public`
-- **Required env var:** `WEATHERAPI_KEY` (Production, Preview and Development)
+- **Required env var:** `WEATHERAPI_KEY` for Production, Preview and Development (encrypted in the Vercel project settings).
 
 ```bash
 # With the Vercel CLI, from the repo root:
@@ -82,19 +81,45 @@ vercel env add WEATHERAPI_KEY production   # paste the WeatherAPI key
 vercel --prod
 ```
 
-Or push to GitHub and import the repo at [vercel.com/new](https://vercel.com/new); Vercel picks up `vercel.json` automatically. `.env` is never uploaded, so only `WEATHERAPI_KEY` is needed in the Vercel dashboard.
+Or push to GitHub and import the repo at [vercel.com/new](https://vercel.com/new); Vercel picks up `vercel.json` automatically and applies the project's environment variables.
 
 ## API
 
-Single request per search, chip tap or page load (nothing is cached):
+The browser makes one same-origin request per search, chip tap or page load (nothing is cached):
+
+```
+GET /api/weather?q=<city>
+```
+
+The serverless function calls WeatherAPI and passes the JSON back unchanged:
 
 ```
 GET https://api.weatherapi.com/v1/current.json?key=<API_KEY>&q=<city>
 ```
 
-- `q` is trimmed and URL-encoded (e.g. `New%20York`).
+- `q` is trimmed and URL-encoded (e.g. `New%20Delhi%2C%20India`).
 - `aqi` and `lang` are not sent.
+- The proxy only allows `GET`, requires a non-empty `q` (max 100 characters) and sends `Cache-Control: no-store`.
 - On page load the app fetches **Mumbai** and marks its chip active.
+
+### Popular-city chips
+
+Chip labels stay unchanged; the request sends a country-qualified query so ambiguous names resolve to the intended country. A typed search sends exactly what the user typed (trimmed), so "Paris, France" or "Tokyo" work as expected.
+
+| Chip label | Query sent (`q`) | Resolves to |
+|---|---|---|
+| Mumbai | `Mumbai, India` | Mumbai, Maharashtra, India |
+| Delhi | `New Delhi, India` | New Delhi, Delhi, India |
+| Bengaluru | `Bengaluru, India` | Bengaluru, Karnataka, India |
+| Hyderabad | `Hyderabad, India` | Hyderabad, Telangana, India |
+| Chennai | `Chennai, India` | Chennai, Tamil Nadu, India |
+| Kolkata | `Kolkata, India` | Kolkata, West Bengal, India |
+| Pune | `Pune, India` | Pune, Maharashtra, India |
+| Ahmedabad | `Ahmedabad, India` | Ahmedabad, Gujarat, India |
+| New York | `New York, USA` | New York, New York, United States of America |
+| London | `London, UK` | London, England, United Kingdom |
+
+Tapping a chip writes the chip label into the search box and marks that chip active. Typing a different city and searching clears the active chip. Pressing Enter on an untouched chip selection keeps that chip's country-qualified query.
 
 ## Weather mood rules
 
@@ -122,7 +147,7 @@ Every new fetch first hides the card and JSON.
 | API error | HTTP error or `data.error` present | Red text with the API's own message (e.g. "No matching location found.") |
 | Network error | `fetch` throws (offline, CORS, DNS) | Red "Network error — could not reach the weather service." |
 
-Empty searches do nothing and show no error. A typed search clears any active chip. Stale in-flight requests are aborted so fast searches never render out of order.
+Empty searches do nothing and show no error. Stale in-flight requests are aborted so fast searches never render out of order.
 
 ## Non-goals (v1)
 
