@@ -1,0 +1,13 @@
+# Keep local secrets and local build output out of the Vercel CLI upload.
+# (On Vercel, WEATHERAPI_KEY comes from the project environment variables.)
+.env
+.env.*
+!.env.example
+public/config.js
+
+# Not needed to build or serve the static site
+.git
+.vercel
+tests
+*.log
+.DS_Store

@@ -1,0 +1,11 @@
+# Secrets — never commit this file
+.env
+
+# Generated at deploy/build time from WEATHERAPI_KEY (see scripts/build-config.js)
+public/config.js
+
+# Dependencies / tooling
+node_modules/
+.vercel/
+.DS_Store
+*.log
